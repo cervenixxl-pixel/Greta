@@ -1,0 +1,98 @@
+{
+  "entities": {
+    "MenuItem": {
+      "title": "Menu Item",
+      "description": "A food or drink item available for order",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "price": { "type": "number" },
+        "category": { "type": "string", "enum": ["Deals", "Burgers", "Gyros", "Breakfast", "Sides", "Drinks"] },
+        "imageUrl": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "color": { "type": "string" },
+        "initial": { "type": "string" },
+        "nutrition": {
+          "type": "object",
+          "properties": {
+            "calories": { "type": "number" },
+            "protein": { "type": "string" },
+            "fat": { "type": "string" },
+            "carbs": { "type": "string" }
+          }
+        },
+        "allergens": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["id", "name", "price", "category"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "A customer order",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "customerEmail": { "type": "string" },
+        "customerName": { "type": "string" },
+        "items": { "type": "array" },
+        "total": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "preparing", "ready", "completed", "delivered"] },
+        "estimatedTime": { "type": "string" },
+        "driverName": { "type": "string" },
+        "driverPosition": { 
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "items", "total", "status", "createdAt"]
+    },
+    "LoyaltyUser": {
+      "title": "Loyalty User",
+      "description": "User loyalty status and points",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "stamps": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "stamps", "totalSpent", "updatedAt"]
+    },
+    "Campaign": {
+      "title": "Marketing Campaign",
+      "description": "Active promotional campaign",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "startDate": { "type": "string", "format": "date-time" },
+        "endDate": { "type": "string", "format": "date-time" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["title", "body", "startDate", "endDate", "active"]
+    }
+  },
+  "firestore": {
+    "menu_items": {
+      "schema": "MenuItem",
+      "description": "Catalog of food and drinks"
+    },
+    "orders": {
+      "schema": "Order",
+      "description": "Customer orders"
+    },
+    "loyalty": {
+      "schema": "LoyaltyUser",
+      "description": "User loyalty data"
+    },
+    "campaigns": {
+      "schema": "Campaign",
+      "description": "Promotion campaigns"
+    }
+  }
+}
