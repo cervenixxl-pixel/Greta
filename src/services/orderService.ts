@@ -78,20 +78,22 @@ export const updateOrderStatus = async (orderId: string, status: Order['status']
   }
 };
 
-export const placeOrder = async (items: CartItem[], total: number) => {
+export const placeOrder = async (items: CartItem[], total: number, comments?: string) => {
   const user = auth.currentUser;
   if (!user) throw new Error("Must be signed in to place an order");
 
   const orderRef = doc(collection(db, ORDERS_COLLECTION));
-  const orderData: Omit<Order, 'id'> = {
+  const orderData: any = {
     userId: user.uid,
-    customerEmail: user.email || undefined,
-    customerName: user.displayName || undefined,
     items,
     total,
     status: 'pending',
-    createdAt: serverTimestamp()
+    createdAt: serverTimestamp(),
   };
+
+  if (user.email) orderData.customerEmail = user.email;
+  if (user.displayName) orderData.customerName = user.displayName;
+  if (comments && comments.trim() !== '') orderData.comments = comments.trim();
 
   try {
     await setDoc(orderRef, orderData);

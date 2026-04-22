@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Utensils, 
@@ -14,6 +14,7 @@ import {
   Search, 
   Bell, 
   MapPin, 
+  Truck,
   ChevronRight,
   Plus,
   Minus,
@@ -28,9 +29,22 @@ import {
   Download,
   Sun,
   Moon,
-  Info
+  Info,
+  Settings2,
+  Briefcase,
+  Fingerprint,
+  CreditCard,
+  History,
+  Wallet,
+  Globe,
+  Facebook,
+  Instagram,
+  Linkedin,
+  Music,
+  RefreshCw
 } from 'lucide-react';
-import { View, Category, MenuItem, CartItem, Campaign, Order } from './types';
+import { MapComponent } from './components/Map';
+import { View, Category, MenuItem, CartItem, Campaign, Order, Employee, TimeEntry, Customer, Platform, SocialPost } from './types';
 import { cn } from './lib/utils';
 import { 
   subscribeToActiveCampaigns, 
@@ -41,6 +55,20 @@ import {
 } from './services/campaignService';
 import { subscribeToMenuItems, updateMenuItem, seedMenuItems } from './services/menuService';
 import { subscribeToUserOrders, placeOrder, subscribeToAllOrders, updateOrderDriver, updateOrderStatus } from './services/orderService';
+import { 
+  subscribeToEmployees, 
+  subscribeToMyTimeEntries, 
+  subscribeToAllTimeEntries, 
+  clockIn, 
+  clockOut, 
+  addEmployee, 
+  updateEmployeeStatus 
+} from './services/hrService';
+import { subscribeToCustomers } from './services/customerService';
+import { generateMenuItemImage } from './services/imageService';
+import { subscribeToSocialPosts, createSocialPost, updateSocialPost, deleteSocialPost } from './services/socialService';
+import { generateSocialPostContent, generateSocialImage } from './services/aiService';
+import { requestNotificationPermission, sendNotification } from './services/notificationService';
 import { auth, db } from './lib/firebase';
 import { 
   onAuthStateChanged, 
@@ -69,18 +97,28 @@ import {
 
 // Mock Data
 const MENU_ITEMS: MenuItem[] = [
-  { id: '1', name: 'Cheeseburger', description: 'Smashed beef, American cheese, pickles.', price: 5.00, category: 'Burgers', tags: ['POPULAR'], color: 'bg-red-500', initial: 'C', imageUrl: 'https://picsum.photos/seed/burger1/400/400' },
-  { id: '2', name: 'Double Stack', description: 'Two patties, double cheese, smoky sauce.', price: 7.50, category: 'Burgers', color: 'bg-red-400', initial: 'D', imageUrl: 'https://picsum.photos/seed/burger2/400/400' },
-  { id: '3', name: 'Bacon Burger', description: 'Streaky bacon, cheese, crispy onions.', price: 6.50, category: 'Burgers', color: 'bg-red-600', initial: 'B', imageUrl: 'https://picsum.photos/seed/burger3/400/400' },
-  { id: '4', name: 'Chicken Gyros Wrap', description: 'Marinated chicken, tzatziki, salad.', price: 6.50, category: 'Gyros', tags: ['POPULAR'], color: 'bg-emerald-500', initial: 'C', imageUrl: 'https://picsum.photos/seed/gyros1/400/400' },
-  { id: '5', name: 'Halloumi Wrap', description: 'Grilled halloumi, hummus, pickles.', price: 6.00, category: 'Gyros', tags: ['VEGGIE'], color: 'bg-emerald-600', initial: 'H', imageUrl: 'https://picsum.photos/seed/halloumi/400/400' },
-  { id: '6', name: 'Bacon Roll', description: 'Crispy bacon, brown sauce, soft roll.', price: 3.50, category: 'Breakfast', color: 'bg-yellow-500', initial: 'B', imageUrl: 'https://picsum.photos/seed/breakfast/400/400' },
-  { id: '7', name: 'Fries', description: 'Skin-on, sea salt.', price: 2.50, category: 'Sides', color: 'bg-amber-400', initial: 'F', imageUrl: 'https://picsum.photos/seed/fries/400/400' },
-  { id: '8', name: 'Cans', description: 'Coke, Diet Coke, Sprite, Fanta.', price: 1.50, category: 'Drinks', color: 'bg-green-500', initial: 'C', imageUrl: 'https://picsum.photos/seed/soda/400/400' },
-  { id: '9', name: 'Coffee', description: 'Single origin, hot.', price: 2.00, category: 'Drinks', color: 'bg-green-600', initial: 'C', imageUrl: 'https://picsum.photos/seed/coffee/400/400' },
+  { id: '1', name: 'Cheeseburger', description: 'A classic cheeseburger featuring a juicy wagyu patty, melted cheddar cheese, crisp lettuce, and a soft brioche bun.', price: 9.50, category: 'Burgers', tags: ['POPULAR'], color: 'bg-red-500', initial: 'C', imageUrl: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 580, protein: '32g', fat: '35g', carbs: '40g' }, allergens: ['Gluten', 'Dairy', 'Mustard'] },
+  { id: '2', name: 'Double Stack', description: 'Two 6oz patties, double melted swiss, caramelized onions, bacon jam.', price: 13.50, category: 'Burgers', color: 'bg-red-400', initial: 'D', imageUrl: 'https://images.unsplash.com/photo-1607013251379-e6eecfffe234?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 890, protein: '48g', fat: '55g', carbs: '42g' }, allergens: ['Gluten', 'Dairy'] },
+  { id: '3', name: 'Bacon Burger', description: 'Crispy maple-glazed bacon, lettuce, tomato, sharp cheddar, artisan bun.', price: 11.50, category: 'Burgers', color: 'bg-red-600', initial: 'B', imageUrl: 'https://images.unsplash.com/photo-1594212699903-ec8a3eca50f5?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 720, protein: '38g', fat: '45g', carbs: '41g' }, allergens: ['Gluten', 'Dairy'] },
+  { id: '4', name: 'Chicken Gyros Wrap', description: 'Tender marinated chicken, authentic tzatziki, fresh tomato, red onion, warm pita.', price: 8.50, category: 'Gyros', tags: ['POPULAR'], color: 'bg-emerald-500', initial: 'C', imageUrl: 'https://images.unsplash.com/photo-1603360946369-dc9bb6258143?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 450, protein: '28g', fat: '18g', carbs: '45g' }, allergens: ['Gluten', 'Dairy'] },
+  { id: '5', name: 'Halloumi Wrap', description: 'Grilled golden halloumi, roasted red pepper, hummus, rocket, tahini drizzle.', price: 8.00, category: 'Gyros', tags: ['VEGGIE'], color: 'bg-emerald-600', initial: 'H', imageUrl: 'https://images.unsplash.com/photo-1599599810769-8bf55543200e?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 520, protein: '22g', fat: '32g', carbs: '38g' }, allergens: ['Gluten', 'Dairy', 'Sesame'] },
+  { id: '6', name: 'Bacon Roll', description: 'Premium crispy breakfast bacon, brown sauce, toasted soft ciabatta roll.', price: 4.50, category: 'Breakfast', color: 'bg-yellow-500', initial: 'B', imageUrl: 'https://images.unsplash.com/photo-1574126154517-d1e0d89ef734?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 380, protein: '18g', fat: '22g', carbs: '35g' }, allergens: ['Gluten'] },
+  { id: '7', name: 'Fries', description: 'Crispy skin-on hand-cut potatoes, seasoned with sea salt and rosemary.', price: 3.50, category: 'Sides', color: 'bg-amber-400', initial: 'F', imageUrl: 'https://images.unsplash.com/photo-1573080496219-bbc088dc8fbd?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 320, protein: '4g', fat: '15g', carbs: '42g' }, allergens: [] },
+  { id: '8', name: 'Cans', description: 'Selection of chilled refreshments: Coke, Diet Coke, Sprite, or Fanta.', price: 1.80, category: 'Drinks', color: 'bg-green-500', initial: 'C', imageUrl: 'https://images.unsplash.com/photo-1554568218-0f1715e72251?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 150, protein: '0g', fat: '0g', carbs: '39g' }, allergens: [] },
+  { id: '9', name: 'Coffee', description: 'Single origin roasted Arabica bean, steamed milk optional.', price: 2.80, category: 'Drinks', color: 'bg-green-600', initial: 'C', imageUrl: 'https://images.unsplash.com/photo-1507133750040-4a8f57021571?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 5, protein: '0g', fat: '0g', carbs: '0g' }, allergens: [] },
+  { id: '10', name: 'Vegan Deluxe', description: 'Beyond Meat patty, vegan cheese, avocado, sprout, vegan mayo.', price: 10.50, category: 'Burgers', tags: ['VEGAN'], color: 'bg-green-500', initial: 'V', imageUrl: 'https://images.unsplash.com/photo-1512152272829-e3139592d56f?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 540, protein: '25g', fat: '32g', carbs: '45g' }, allergens: ['Gluten'] },
+  { id: '11', name: 'Mixed Gyros Platter', description: 'Combination of pork and chicken, pita, chips, salad, two dips.', price: 15.00, category: 'Deals', tags: ['BEST VALUE'], color: 'bg-orange-500', initial: 'M', imageUrl: 'https://images.unsplash.com/photo-1558030006-450675393462?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 950, protein: '55g', fat: '45g', carbs: '85g' }, allergens: ['Gluten', 'Dairy'] },
+  { id: '12', name: 'Onion Rings', description: 'Beer-battered jumbo rings, spicy dipping sauce.', price: 4.50, category: 'Sides', color: 'bg-amber-600', initial: 'O', imageUrl: 'https://images.unsplash.com/photo-1639024471283-035188835118?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 420, protein: '6g', fat: '25g', carbs: '48g' }, allergens: ['Gluten'] },
+  { id: '13', name: 'Chocolate Milkshake', description: 'Creamy real chocolate, whipped cream, sprinkles.', price: 5.50, category: 'Drinks', color: 'bg-pink-500', initial: 'S', imageUrl: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 650, protein: '12g', fat: '35g', carbs: '75g' }, allergens: ['Dairy'] },
+  { id: '14', name: 'Spicy Tuna Roll', description: 'Fresh tuna, spicy mayo, cucumber, spring onion, sesame seeds.', price: 12.00, category: 'Sushi', color: 'bg-red-700', initial: 'S', imageUrl: 'https://images.unsplash.com/photo-1579871494447-9811cf80d66c?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 290, protein: '15g', fat: '12g', carbs: '35g' }, allergens: ['Fish', 'Soy', 'Sesame'] },
+  { id: '15', name: 'Rainbow Roll', description: 'Crab, avocado, and cucumber, topped with a variety of fresh sashimi.', price: 14.50, category: 'Sushi', color: 'bg-indigo-500', initial: 'R', imageUrl: 'https://images.unsplash.com/photo-1559700018-c7ce1ecfe75a?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 340, protein: '18g', fat: '14g', carbs: '38g' }, allergens: ['Fish', 'Shellfish', 'Soy'] },
+  { id: '16', name: 'Salmon Nigiri', description: 'Trio of hand-pressed vinegared rice topped with premium Atlantic salmon.', price: 9.00, category: 'Sushi', color: 'bg-orange-600', initial: 'N', imageUrl: 'https://images.unsplash.com/photo-1617196034183-421b4917c92d?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 180, protein: '16g', fat: '6g', carbs: '20g' }, allergens: ['Fish'] },
+  { id: '17', name: 'Dragon Roll', description: 'Tempura prawn and cucumber, topped with avocado and unagi sauce.', price: 15.50, category: 'Sushi', color: 'bg-emerald-700', initial: 'D', imageUrl: 'https://images.unsplash.com/photo-1553621042-f6e147245754?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 420, protein: '14g', fat: '22g', carbs: '45g' }, allergens: ['Fish', 'Shellfish', 'Soy', 'Gluten'] },
+  { id: '18', name: 'Miso Soup', description: 'Traditional Japanese soup with dashi, tofu, seaweed, and spring onions.', price: 4.00, category: 'Sides', color: 'bg-stone-500', initial: 'M', imageUrl: 'https://images.unsplash.com/photo-1547592166-23ac45744acd?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 85, protein: '6g', fat: '3g', carbs: '9g' }, allergens: ['Soy'] },
+  { id: '19', name: 'Chicken Gyoza', description: 'Five pan-fried dumplings served with ginger soy dipping sauce.', price: 6.50, category: 'Sides', color: 'bg-amber-700', initial: 'G', imageUrl: 'https://images.unsplash.com/photo-1496116218417-1a781b1c416c?q=80&w=400&h=400&auto=format&fit=crop', nutrition: { calories: 310, protein: '15g', fat: '14g', carbs: '32g' }, allergens: ['Gluten', 'Soy', 'Sesame'] },
 ];
 
-const CATEGORIES: Category[] = ['Deals', 'Burgers', 'Gyros', 'Breakfast', 'Sides', 'Drinks'];
+const CATEGORIES: Category[] = ['Deals', 'Burgers', 'Gyros', 'Breakfast', 'Sushi', 'Sides', 'Drinks'];
 
 export default function App() {
   const [user, setUser] = useState<any>(null);
@@ -92,23 +130,49 @@ export default function App() {
   const [allCampaigns, setAllCampaigns] = useState<Campaign[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>(MENU_ITEMS);
   const [userOrders, setUserOrders] = useState<Order[]>([]);
-  const [isAdminView, setIsAdminView] = useState<'analytics' | 'campaigns' | 'orders' | 'creative' | 'kitchen'>('analytics');
+  const [isAdminView, setIsAdminView] = useState<'analytics' | 'campaigns' | 'orders' | 'creative' | 'kitchen' | 'items' | 'hr' | 'customers' | 'social'>('analytics');
   const [allOrders, setAllOrders] = useState<Order[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [allTimeEntries, setAllTimeEntries] = useState<TimeEntry[]>([]);
+  const [myTimeEntries, setMyTimeEntries] = useState<TimeEntry[]>([]);
+  const [currentEmployee, setCurrentEmployee] = useState<Employee | null>(null);
   const [selectedPrintTemplate, setSelectedPrintTemplate] = useState<'menu' | 'flyer' | 'tent' | 'qr' | null>(null);
   const [printDesignMode, setPrintDesignMode] = useState<'monochrome' | 'branded'>('branded');
+  const [isExporting, setIsExporting] = useState(false);
+  const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [showCampaignForm, setShowCampaignForm] = useState(false);
   const [newCampaign, setNewCampaign] = useState({ title: '', body: '', startDate: '', endDate: '', active: true });
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [selectedAdminOrder, setSelectedAdminOrder] = useState<Order | null>(null);
   const [selectedMenuItemForInfo, setSelectedMenuItemForInfo] = useState<MenuItem | null>(null);
   const [itemToCustomize, setItemToCustomize] = useState<MenuItem | null>(null);
   const [customizationInstructions, setCustomizationInstructions] = useState('');
+  const [orderComments, setOrderComments] = useState('');
   const [lastAddedItemId, setLastAddedItemId] = useState<string | null>(null);
+  const previousOrdersRef = useRef<Record<string, Order['status']>>({});
+  const [labelSearch, setLabelSearch] = useState('');
   const [analyticsTimeframe, setAnalyticsTimeframe] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
+  const [generatingId, setGeneratingId] = useState<string | null>(null);
+  const [socialPosts, setSocialPosts] = useState<SocialPost[]>([]);
+  const [isGeneratingSocial, setIsGeneratingSocial] = useState(false);
+  const [socialTopic, setSocialTopic] = useState('');
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(() => {
     const saved = localStorage.getItem('theme');
     return saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches);
   });
+
+  useEffect(() => {
+    if (user) {
+      const unsubSocial = subscribeToSocialPosts(setSocialPosts);
+      return () => {
+        unsubSocial();
+      };
+    }
+  }, [user]);
 
   useEffect(() => {
     if (isDarkMode) {
@@ -211,6 +275,14 @@ export default function App() {
 
   const isAdmin = user?.email === 'cervenixxl@gmail.com';
 
+  const filteredMenuItems = (menuItems.length > 0 ? menuItems : MENU_ITEMS).filter(item => {
+    const matchesSearch = searchQuery === '' || 
+      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      item.description.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesCategory = item.category === activeCategory;
+    return matchesSearch && matchesCategory;
+  });
+
   const handleSignIn = async () => {
     try {
       const provider = new GoogleAuthProvider();
@@ -221,6 +293,47 @@ export default function App() {
   };
 
   const handleSignOut = () => signOut(auth);
+
+  useEffect(() => {
+    // Notify on status changes
+    userOrders.forEach(order => {
+      const prevStatus = previousOrdersRef.current[order.id];
+      if (prevStatus && prevStatus !== order.status) {
+        let title = "Order Update";
+        let body = `Your order #${order.id.slice(-6).toUpperCase()} is now ${order.status}!`;
+        
+        if (order.status === 'preparing') {
+          title = "Chef is Cooking! 👨‍🍳";
+          body = "We've started preparing your delicious order.";
+        } else if (order.status === 'ready') {
+          title = "Order Ready! ✨";
+          body = "Freshly prepared and ready for you.";
+        } else if (order.status === 'delivered') {
+          title = "Order Delivered! 🍕";
+          body = "Hope you enjoy your Great Food For You experience!";
+        }
+
+        sendNotification(title, { body });
+      }
+      previousOrdersRef.current[order.id] = order.status;
+    });
+
+    // Cleanup
+    const currentOrderIds = new Set(userOrders.map(o => o.id));
+    Object.keys(previousOrdersRef.current).forEach(id => {
+      if (!currentOrderIds.has(id)) delete previousOrdersRef.current[id];
+    });
+  }, [userOrders]);
+
+  const handleEnableNotifications = async () => {
+    const granted = await requestNotificationPermission();
+    setNotificationsEnabled(granted);
+    if (granted) {
+      sendNotification("Notifications Enabled!", { 
+        body: "You will now receive real-time updates for your orders." 
+      });
+    }
+  };
 
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (u) => {
@@ -238,12 +351,27 @@ export default function App() {
     const unsubOrders = subscribeToUserOrders(setUserOrders);
     const unsubMenu = subscribeToMenuItems(setMenuItems);
     let unsubAllOrders = () => {};
+    let unsubEmployees = () => {};
+    let unsubCustomers = () => {};
+    let unsubAllTime = () => {};
+    let unsubMyTime = () => {};
     
-    // Seed initial menu items if needed
-    seedMenuItems(MENU_ITEMS);
-
+    // Seed initial menu items if needed (admin only)
     if (isAdmin) {
+      seedMenuItems(MENU_ITEMS);
       unsubAllOrders = subscribeToAllOrders(setAllOrders);
+      unsubEmployees = subscribeToEmployees(setEmployees);
+      unsubCustomers = subscribeToCustomers(setCustomers);
+      unsubAllTime = subscribeToAllTimeEntries(setAllTimeEntries);
+    }
+
+    // Role-based data
+    const employee = employees.find(e => e.email === user?.email);
+    if (employee) {
+      setCurrentEmployee(employee);
+      unsubMyTime = subscribeToMyTimeEntries(employee.id, setMyTimeEntries);
+    } else {
+      setCurrentEmployee(null);
     }
 
     return () => {
@@ -252,30 +380,79 @@ export default function App() {
       unsubOrders();
       unsubMenu();
       unsubAllOrders();
+      unsubEmployees();
+      unsubCustomers();
+      unsubAllTime();
+      unsubMyTime();
     };
-  }, [user, isAdmin]);
+  }, [user, isAdmin, employees.length]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const itemId = params.get('addItem');
-    if (itemId) {
-      const item = MENU_ITEMS.find(i => i.id === itemId);
+    const addItemId = params.get('addItem');
+    const showItemId = params.get('showItem');
+
+    if (addItemId) {
+      const item = (menuItems.length > 0 ? menuItems : MENU_ITEMS).find(i => i.id === addItemId);
       if (item) {
         addToCart(item);
-        // Clear the URL param without refreshing
         const newUrl = window.location.origin + window.location.pathname;
         window.history.replaceState({}, '', newUrl);
         setCurrentView('cart');
       }
     }
-  }, []);
+
+    if (showItemId) {
+      const item = (menuItems.length > 0 ? menuItems : MENU_ITEMS).find(i => i.id === showItemId);
+      if (item) {
+        setSelectedMenuItemForInfo(item);
+        const newUrl = window.location.origin + window.location.pathname;
+        window.history.replaceState({}, '', newUrl);
+      }
+    }
+  }, [menuItems]);
+
+  const handleConfirmPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsProcessingPayment(true);
+    
+    // Simulate payment processing
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    
+    try {
+      await handlePlaceOrder();
+      setShowPaymentModal(false);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsProcessingPayment(false);
+    }
+  };
 
   const handlePlaceOrder = async () => {
     if (cart.length === 0) return;
     setIsPlacingOrder(true);
     try {
-      await placeOrder(cart, cartTotal);
+      const orderId = await placeOrder(cart, cartTotal, orderComments);
+      
+      // Send Receipt Email
+      if (orderId && user?.email) {
+        fetch('/api/send-order-receipt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderId,
+            customerEmail: user.email,
+            customerName: user.displayName || 'Customer',
+            items: cart,
+            total: cartTotal,
+            estimatedTime: '25-35 min' // Default estimate
+          })
+        }).catch(err => console.error("Receipt email trigger failed:", err));
+      }
+
       setCart([]);
+      setOrderComments('');
       setCurrentView('orders');
     } catch (err) {
       console.error(err);
@@ -340,6 +517,106 @@ export default function App() {
     }
   };
 
+  const handleExportPDF = async () => {
+    if (!selectedPrintTemplate) return;
+    setIsExporting(true);
+    const element = document.getElementById('printable-area');
+    if (!element) return;
+    
+    try {
+      const html2canvas = (await import('html2canvas')).default;
+      const { jsPDF } = await import('jspdf');
+      
+      const canvas = await html2canvas(element, {
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        backgroundColor: printDesignMode === 'branded' ? '#fcf9f2' : '#ffffff',
+        onclone: (clonedDoc) => {
+          // Fix for html2canvas bug with modern CSS color functions (oklch, oklab) in Tailwind v4
+          // 1. Sanitize all stylesheets to prevent the CSS parser from crashing
+          clonedDoc.querySelectorAll('style').forEach(styleTag => {
+            if (styleTag.textContent) {
+              styleTag.textContent = styleTag.textContent
+                .replace(/oklch\([^)]+\)/g, '#000000')
+                .replace(/oklab\([^)]+\)/g, '#000000');
+            }
+          });
+
+          // 2. Sanitize inline styles on all elements within the printable area
+          const elements = clonedDoc.getElementById('printable-area')?.querySelectorAll('*');
+          if (elements) {
+            elements.forEach((el) => {
+              const htmlEl = el as HTMLElement;
+              const props = ['color', 'backgroundColor', 'borderColor', 'fill', 'stroke'];
+              props.forEach(prop => {
+                // Read from the element's direct style or attributes to avoid computed oklch
+                const val = htmlEl.style.getPropertyValue(prop);
+                if (val && (val.includes('oklab') || val.includes('oklch'))) {
+                  htmlEl.style.setProperty(prop, '#000000', 'important');
+                }
+                
+                // SVG specific attributes
+                if (htmlEl instanceof SVGElement) {
+                  const fill = htmlEl.getAttribute('fill');
+                  if (fill && (fill.includes('oklab') || fill.includes('oklch'))) {
+                    htmlEl.setAttribute('fill', '#000000');
+                  }
+                  const stroke = htmlEl.getAttribute('stroke');
+                  if (stroke && (stroke.includes('oklab') || stroke.includes('oklch'))) {
+                    htmlEl.setAttribute('stroke', '#000000');
+                  }
+                }
+              });
+            });
+          }
+        }
+      });
+      
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: selectedPrintTemplate === 'menu' ? 'a3' : 'a4'
+      });
+      
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = pdf.internal.pageSize.getHeight();
+      
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      pdf.save(`GreatFood_${selectedPrintTemplate}_${Date.now()}.pdf`);
+    } catch (err) {
+      console.error('PDF Export failed:', err);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleUpdateMenuItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem) return;
+    try {
+      await updateMenuItem(editingItem);
+      setEditingItem(null);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleAIImageGen = async (item: MenuItem) => {
+    setGeneratingId(item.id);
+    try {
+      const imageUrl = await generateMenuItemImage(item.name, item.description);
+      if (imageUrl) {
+        await updateMenuItem({ ...item, imageUrl });
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setGeneratingId(null);
+    }
+  };
+
   const handleStatusNotification = async (orderId: string, status: string, customerEmail: string, customerName: string) => {
     try {
       await fetch('/api/order-status-notification', {
@@ -369,6 +646,29 @@ export default function App() {
     }
   };
 
+  const handleGenerateSocialPost = async (platform: Platform) => {
+    if (!socialTopic) return;
+    setIsGeneratingSocial(true);
+    try {
+      const result = await generateSocialPostContent(platform, socialTopic);
+      if (result) {
+        const imageUrl = await generateSocialImage(result.imagePrompt);
+        await createSocialPost({
+          platform,
+          content: result.content,
+          imageUrl: imageUrl || undefined,
+          scheduledAt: new Date(Date.now() + 86400000), // Default to tomorrow
+          status: 'draft'
+        });
+        setSocialTopic('');
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsGeneratingSocial(false);
+    }
+  };
+
   const AVAILABLE_DRIVERS = [
     { id: 'd1', name: 'Marco S.', pos: { lat: 51.5074, lng: -0.1278 } },
     { id: 'd2', name: 'Elena R.', pos: { lat: 51.5085, lng: -0.1258 } },
@@ -382,79 +682,90 @@ export default function App() {
     <div className="min-h-screen bg-natural-bg font-sans text-natural-text pb-24">
       {/* Header */}
       <header className={cn(
-        "bg-natural-dark text-white p-6 pt-14 rounded-b-[2rem] transition-all duration-500 shadow-lg",
+        "bg-[#1d6b46] text-white p-6 pt-14 rounded-b-[2rem] transition-all duration-500 shadow-lg",
         currentView === 'admin' ? "bg-[#1d1f19]" : ""
       )}>
-        <div className="flex justify-between items-end mb-6">
-          <div className="space-y-1">
-            <span className="text-[10px] uppercase tracking-[0.2em] font-bold opacity-60 italic font-serif">
-              {new Date().toLocaleDateString('en-GB', { weekday: 'long', month: 'long', day: 'numeric' })}
-            </span>
-            <h1 className="text-3xl font-light leading-tight">
-              {currentView === 'admin' ? (
-                <>Business <span className="font-medium">Dashboard</span></>
-              ) : (
-                user ? <>Hello, <span className="font-medium">{user.displayName?.split(' ')[0]}</span></> : <>Welcome back, <span className="font-medium">Julianna</span></>
-              )}
-            </h1>
+        <div className="flex justify-between items-center mb-6">
+          <div className="flex items-center gap-2">
+            <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center">
+              <Truck size={20} />
+            </div>
+            <div>
+              <div className="text-[10px] uppercase font-bold tracking-widest opacity-80">Order Online</div>
+              <h1 className="text-xl font-bold leading-tight">Great Food For You</h1>
+            </div>
           </div>
           <div className="flex items-center gap-3">
-            {!user ? (
+            <button 
+              onClick={() => setIsDarkMode(!isDarkMode)}
+              className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center transition-colors hover:bg-white/30"
+            >
+              {isDarkMode ? <Sun size={20} className="text-yellow-300" /> : <Moon size={20} className="text-white" />}
+            </button>
+            
+            {user ? (
               <button 
-                onClick={handleSignIn}
-                className="bg-natural-accent px-4 py-2 rounded-full text-[10px] font-black tracking-widest uppercase hover:scale-105 transition-transform"
+                onClick={handleSignOut}
+                className="flex items-center gap-2 bg-white/10 hover:bg-white/20 p-1 pr-4 rounded-full transition-all group"
               >
-                Sign In
+                <div className="w-8 h-8 rounded-full overflow-hidden border-2 border-white/20">
+                  {user.photoURL ? (
+                    <img src={user.photoURL} alt={user.displayName || ''} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                  ) : (
+                    <div className="w-full h-full bg-natural-accent flex items-center justify-center text-xs font-black">
+                      {user.email?.[0].toUpperCase()}
+                    </div>
+                  )}
+                </div>
+                <div className="text-left leading-none hidden sm:block">
+                  <div className="text-[9px] font-black uppercase tracking-widest opacity-60">Logout</div>
+                  <div className="text-[10px] font-bold truncate max-w-[80px]">{user.displayName || user.email?.split('@')[0]}</div>
+                </div>
               </button>
             ) : (
               <button 
-                onClick={handleSignOut}
-                className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors overflow-hidden border border-white/20"
+                onClick={handleSignIn}
+                className="flex items-center gap-2 bg-white text-[#1d6b46] px-5 py-2.5 rounded-full font-black text-[10px] uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-xl shadow-black/10"
               >
-                {user.photoURL ? <img src={user.photoURL} alt="Avatar" className="w-full h-full object-cover" /> : <Users size={20} />}
+                <Globe size={14} className="animate-pulse" />
+                Login
               </button>
             )}
-            <button 
-              onClick={() => setIsDarkMode(!isDarkMode)}
-              className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors"
-            >
-              {isDarkMode ? <Sun size={20} /> : <Moon size={20} />}
-            </button>
-            <button className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors">
-              <Bell size={20} />
-            </button>
           </div>
         </div>
 
         {currentView !== 'admin' && (
-          <>
-            <div className="flex gap-2 mb-8 overflow-x-auto no-scrollbar">
-              <div className="flex items-center gap-2 px-4 py-2 bg-white/5 rounded-full text-[11px] font-medium whitespace-nowrap border border-white/5">
-                <MapPin size={14} className="text-natural-accent" />
-                <span>Town Square • Terrace</span>
-              </div>
-              <div className="flex items-center gap-2 px-4 py-2 bg-white/5 rounded-full text-[11px] font-medium whitespace-nowrap border border-white/5">
-                <Clock size={14} className="text-natural-accent" />
-                <span>12 min wait</span>
-              </div>
+          <div className="flex gap-2 mb-2 overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-2 px-4 py-2 bg-white/20 rounded-full text-[11px] font-medium whitespace-nowrap border border-white/10">
+              <MapPin size={14} />
+              <span>Town Square • Terrace</span>
             </div>
+            <div className="flex items-center gap-2 px-4 py-2 bg-white/20 rounded-full text-[11px] font-medium whitespace-nowrap border border-white/10">
+              <Clock size={14} />
+              <span>Open • ~12 min</span>
+            </div>
+          </div>
+        )}
+      </header>
 
+      {/* Search Bar - Moved to after header for compact layout */}
+      {currentView !== 'admin' && (
+        <main className="px-6 -mt-3">
             <div className="relative group">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 opacity-30 group-focus-within:opacity-100 transition-opacity" size={20} />
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 opacity-50 group-focus-within:opacity-100 transition-opacity" size={20} />
               <input 
                 type="text" 
                 placeholder="Search the menu..."
-                className="w-full bg-black/10 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-natural-accent/50 placeholder:text-white/20 transition-all font-medium"
+                className="w-full bg-white border border-natural-border rounded-full py-4 pl-12 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-[#1d6b46]/50 placeholder:text-natural-text/40 transition-all font-medium shadow-sm"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
-          </>
-        )}
-      </header>
+        </main>
+      )}
 
       {/* Main Content */}
-      <main className="px-6 mt-8">
+      <main className="px-6 mt-6">
         <AnimatePresence mode="wait">
           {currentView === 'menu' && (
             <motion.div 
@@ -533,18 +844,33 @@ export default function App() {
                   {activeCategory.toUpperCase()} Selection
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {menuItems.filter(item => item.category === activeCategory).map(item => (
-                    <motion.div 
-                      key={item.id} 
-                      animate={lastAddedItemId === item.id ? { 
-                        scale: [1, 1.03, 1],
-                        borderColor: isDarkMode ? ['#2d3027', '#4ade80', '#2d3027'] : ['#e8e4db', '#4ade80', '#e8e4db'],
-                        backgroundColor: isDarkMode ? ['#252821', '#2a2f26', '#252821'] : ['#ffffff', '#f0fdf4', '#ffffff']
-                      } : {}}
-                      transition={{ duration: 0.6, ease: "easeInOut" }}
-                      className="bg-natural-card p-5 rounded-[2rem] shadow-sm border border-natural-border flex items-center justify-between group hover:shadow-md transition-all duration-300 relative overflow-hidden"
-                    >
-                      {/* Subtle color accent on the side */}
+                  {filteredMenuItems.map(item => (
+                      <motion.div 
+                        key={item.id} 
+                        animate={lastAddedItemId === item.id ? { 
+                          scale: [1, 1.03, 1],
+                          borderColor: isDarkMode ? ['#2d3027', '#4ade80', '#2d3027'] : ['#e8e4db', '#4ade80', '#e8e4db'],
+                          backgroundColor: isDarkMode ? ['#252821', '#2a2f26', '#252821'] : ['#ffffff', '#f0fdf4', '#ffffff']
+                        } : {}}
+                        transition={{ duration: 0.6, ease: "easeInOut" }}
+                        className="bg-natural-card p-5 rounded-[2rem] shadow-sm border border-natural-border flex items-center justify-between group hover:shadow-md transition-all duration-300 relative overflow-hidden"
+                      >
+                        {/* Added to Basket Indicator */}
+                        <AnimatePresence>
+                          {lastAddedItemId === item.id && (
+                            <motion.div 
+                              initial={{ opacity: 0, y: 10 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              exit={{ opacity: 0, scale: 1.1 }}
+                              className="absolute inset-0 z-10 bg-natural-accent/90 flex flex-col items-center justify-center text-white"
+                            >
+                              <Sparkles size={32} className="mb-2 animate-pulse" />
+                              <span className="text-[10px] font-black uppercase tracking-[0.3em]">Added to Basket</span>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+
+                        {/* Subtle color accent on the side */}
                       <div className={cn("absolute left-0 top-0 bottom-0 w-1 opacity-0 group-hover:opacity-100 transition-opacity", item.color)} />
                       
                       <div className="flex items-center gap-5">
@@ -678,12 +1004,21 @@ export default function App() {
                       <span className="text-2xl font-light tracking-tight">Checkout <span className="font-bold">Total</span></span>
                       <span className="text-3xl font-black">£{cartTotal.toFixed(2)}</span>
                     </div>
+                    <div className="mb-8">
+                       <textarea
+                         value={orderComments}
+                         onChange={(e) => setOrderComments(e.target.value)}
+                         placeholder="Order comments (optional)..."
+                         className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-sm text-white placeholder-white/30 focus:outline-none focus:border-natural-accent transition-colors"
+                         rows={2}
+                       />
+                    </div>
                     <button 
-                      onClick={handlePlaceOrder}
-                      disabled={isPlacingOrder}
+                      onClick={() => setShowPaymentModal(true)}
+                      disabled={cart.length === 0}
                       className="w-full py-5 bg-natural-accent text-white rounded-[2rem] font-black uppercase tracking-widest hover:bg-white hover:text-natural-accent transition-all duration-300 shadow-xl shadow-black/10 disabled:opacity-50"
                     >
-                      {isPlacingOrder ? 'Processing...' : 'Place Secured Order'}
+                      Place Secured Order
                     </button>
                   </div>
                 </div>
@@ -803,6 +1138,108 @@ export default function App() {
             </motion.div>
           )}
 
+          {currentView === 'staff' && (
+            <motion.div 
+              key="staff"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="space-y-8 pb-12"
+            >
+              <div className="flex justify-between items-center">
+                <div>
+                  <div className="text-[10px] uppercase font-bold tracking-[0.3em] text-natural-accent mb-1 italic font-serif">Staff Portal</div>
+                  <h2 className="text-4xl font-black italic tracking-tighter uppercase leading-none">Welcome, {currentEmployee?.name}</h2>
+                </div>
+                <div className="w-14 h-14 bg-natural-card rounded-[2rem] border border-natural-border flex items-center justify-center text-natural-accent shadow-sm">
+                  <Fingerprint size={28} />
+                </div>
+              </div>
+
+              {/* Status Board */}
+              <div className="bg-natural-dark text-white p-8 rounded-[3.5rem] shadow-2xl relative overflow-hidden">
+                <div className="absolute top-0 right-0 w-64 h-64 bg-natural-accent/10 rounded-full -m-32 blur-3xl" />
+                <div className="relative z-10 flex flex-col items-center py-6">
+                  <div className="text-[11px] font-black uppercase tracking-[0.5em] opacity-40 mb-3">System Time</div>
+                  <div className="text-6xl font-black italic tracking-tighter mb-8 tabular-nums">
+                    {new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                  </div>
+                  
+                  {myTimeEntries[0]?.type === 'clock_in' ? (
+                    <button 
+                      onClick={() => clockOut(currentEmployee!.id)}
+                      className="group bg-rose-500 hover:bg-rose-600 text-white px-12 py-5 rounded-[2.5rem] flex items-center gap-4 transition-all scale-110 shadow-[0_20px_50px_rgba(244,63,94,0.3)]"
+                    >
+                      <X size={24} />
+                      <span className="font-black uppercase tracking-[0.2em] text-sm">Clock Out Now</span>
+                    </button>
+                  ) : (
+                    <button 
+                      onClick={() => clockIn(currentEmployee!.id)}
+                      className="group bg-emerald-500 hover:bg-emerald-600 text-white px-12 py-5 rounded-[2.5rem] flex items-center gap-4 transition-all scale-110 shadow-[0_20px_50px_rgba(16,185,129,0.3)]"
+                    >
+                      <Fingerprint size={24} />
+                      <span className="font-black uppercase tracking-[0.2em] text-sm">Clock In Now</span>
+                    </button>
+                  )}
+                  
+                  <div className="mt-12 flex items-center gap-8">
+                    <div className="text-center">
+                      <div className="text-[9px] font-black uppercase tracking-widest opacity-40 mb-1">Shift Start</div>
+                      <div className="font-bold">08:00 AM</div>
+                    </div>
+                    <div className="w-px h-8 bg-white/10" />
+                    <div className="text-center">
+                      <div className="text-[9px] font-black uppercase tracking-widest opacity-40 mb-1">Status</div>
+                      <div className={cn(
+                        "font-bold uppercase tracking-widest text-[10px]",
+                        myTimeEntries[0]?.type === 'clock_in' ? "text-emerald-400" : "text-rose-400"
+                      )}>
+                        {myTimeEntries[0]?.type === 'clock_in' ? 'On Duty' : 'Off Duty'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Recent Activity */}
+              <div className="space-y-6">
+                <div className="flex justify-between items-center px-2">
+                  <h3 className="text-xs font-black uppercase tracking-widest text-natural-text/30 italic font-serif">Attendance Logs</h3>
+                  <button className="text-[10px] font-black uppercase tracking-widest text-natural-accent">View History</button>
+                </div>
+                <div className="space-y-3">
+                  {myTimeEntries.map(entry => (
+                    <div key={entry.id} className="bg-natural-card p-5 rounded-[2rem] border border-natural-border flex items-center justify-between">
+                      <div className="flex items-center gap-4">
+                        <div className={cn(
+                          "w-10 h-10 rounded-2xl flex items-center justify-center",
+                          entry.type === 'clock_in' ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"
+                        )}>
+                          {entry.type === 'clock_in' ? <Fingerprint size={18} /> : <X size={18} />}
+                        </div>
+                        <div>
+                          <div className="font-bold text-sm uppercase tracking-tight">
+                            {entry.type === 'clock_in' ? 'Clock In' : 'Clock Out'}
+                          </div>
+                          <div className="text-[10px] text-natural-text/40 font-medium font-serif italic">
+                            {new Date(entry.timestamp?.seconds * 1000).toDateString()}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-lg font-black italic tracking-tighter tabular-nums">
+                          {new Date(entry.timestamp?.seconds * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                        <div className="text-[8px] font-black uppercase tracking-widest opacity-20 whitespace-nowrap">Confirmed Sync</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </motion.div>
+          )}
+
           {currentView === 'loyalty' && (
             <motion.div 
               key="loyalty"
@@ -811,7 +1248,37 @@ export default function App() {
               exit={{ opacity: 0, scale: 1.02 }}
               className="space-y-8 max-w-lg mx-auto"
             >
-              <div className="bg-natural-accent p-8 rounded-[3rem] shadow-2xl shadow-natural-accent/30 relative overflow-hidden group">
+              {!user ? (
+                <div className="bg-white rounded-[3rem] p-10 border border-natural-border shadow-2xl shadow-black/5 text-center relative overflow-hidden group">
+                  <div className="absolute -top-24 -right-24 w-64 h-64 bg-natural-accent/5 rounded-full blur-3xl group-hover:scale-125 transition-transform duration-1000" />
+                  
+                  <div className="relative z-10 space-y-6">
+                    <div className="w-20 h-20 bg-natural-bg rounded-[2.5rem] flex items-center justify-center mx-auto text-natural-accent shadow-inner border border-natural-border/50">
+                      <Award size={40} className="animate-pulse" />
+                    </div>
+                    
+                    <div className="space-y-2">
+                       <div className="text-[10px] uppercase font-black tracking-[0.4em] text-natural-accent italic font-serif">Unlock Privileges</div>
+                       <h3 className="text-3xl font-black italic tracking-tighter uppercase leading-tight">Join the Collector <br/> Circle</h3>
+                       <p className="text-sm text-natural-text/40 font-serif italic max-w-xs mx-auto">Track your orders, earn stamps, and unlock exclusive rewards with every visit.</p>
+                    </div>
+
+                    <button 
+                      onClick={handleSignIn}
+                      className="w-full py-5 bg-natural-dark text-white rounded-[2rem] font-black uppercase tracking-[0.2em] text-xs shadow-xl hover:bg-natural-accent transition-all duration-500 group"
+                    >
+                      <span className="flex items-center justify-center gap-3">
+                        <Globe size={16} />
+                        Continue with Google
+                      </span>
+                    </button>
+                    
+                    <div className="text-[10px] uppercase font-bold text-natural-text/20 tracking-widest pt-4">Secure Authentication by Firebase</div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="bg-natural-accent p-8 rounded-[3rem] shadow-2xl shadow-natural-accent/30 relative overflow-hidden group">
                 <div className="absolute -right-8 -top-8 w-48 h-48 bg-white/10 rounded-full blur-3xl group-hover:scale-150 transition-transform duration-1000" />
                 <div className="relative z-10 text-white">
                   <div className="flex justify-between items-start mb-6">
@@ -860,14 +1327,19 @@ export default function App() {
               </div>
 
               <div className="bg-natural-card rounded-[2.5rem] border border-natural-border overflow-hidden divide-y divide-natural-border/30 shadow-sm">
-                <button className="w-full px-8 py-6 flex justify-between items-center group bg-natural-card hover:bg-natural-bg transition-colors">
+                <button 
+                  onClick={handleEnableNotifications}
+                  className="w-full px-8 py-6 flex justify-between items-center group bg-natural-card hover:bg-natural-bg transition-colors"
+                >
                   <div className="flex items-center gap-5">
                     <div className="w-12 h-12 rounded-2xl bg-natural-accent/10 text-natural-accent flex items-center justify-center">
                       <Bell size={24} />
                     </div>
                     <div className="text-left space-y-0.5">
                       <div className="font-bold text-sm text-natural-text">Notifications</div>
-                      <div className="text-[10px] uppercase font-bold text-natural-accent tracking-widest">Active</div>
+                      <div className="text-[10px] uppercase font-bold text-natural-accent tracking-widest">
+                        {notificationsEnabled || (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') ? 'Active' : 'Tap to Enable'}
+                      </div>
                     </div>
                   </div>
                   <ChevronRight size={20} className="text-natural-border group-hover:translate-x-1 transition-transform" />
@@ -885,8 +1357,10 @@ export default function App() {
                   <ChevronRight size={20} className="text-natural-border group-hover:translate-x-1 transition-transform" />
                 </button>
               </div>
-            </motion.div>
+            </>
           )}
+        </motion.div>
+      )}
 
           {currentView === 'admin' && (
             <motion.div 
@@ -897,51 +1371,87 @@ export default function App() {
               className="space-y-8"
             >
               {/* Admin Tab Switcher */}
-              <div className="flex bg-white p-1.5 rounded-2xl border border-natural-border shadow-sm">
+              <div className="flex bg-white p-1.5 rounded-3xl border border-natural-border shadow-sm overflow-x-auto no-scrollbar gap-1">
                 <button 
                   onClick={() => setIsAdminView('analytics')}
                   className={cn(
-                    "flex-1 py-3 text-xs font-bold uppercase tracking-widest rounded-xl transition-all",
-                    isAdminView === 'analytics' ? "bg-natural-dark text-white shadow-lg" : "text-natural-text/40 hover:text-natural-text"
+                    "flex-1 py-3 px-6 text-[10px] font-black uppercase tracking-[0.2em] rounded-2xl transition-all whitespace-nowrap",
+                    isAdminView === 'analytics' ? "bg-natural-dark text-white shadow-xl" : "text-natural-text/40 hover:text-natural-text hover:bg-natural-bg"
                   )}
                 >
                   Insights
                 </button>
                 <button 
-                  onClick={() => setIsAdminView('campaigns')}
-                  className={cn(
-                    "flex-1 py-3 text-xs font-bold uppercase tracking-widest rounded-xl transition-all",
-                    isAdminView === 'campaigns' ? "bg-natural-dark text-white shadow-lg" : "text-natural-text/40 hover:text-natural-text"
-                  )}
-                >
-                  Campaigns
-                </button>
-                <button 
                   onClick={() => setIsAdminView('orders')}
                   className={cn(
-                    "flex-1 py-3 text-xs font-bold uppercase tracking-widest rounded-xl transition-all",
-                    isAdminView === 'orders' ? "bg-natural-dark text-white shadow-lg" : "text-natural-text/40 hover:text-natural-text"
+                    "flex-1 py-3 px-6 text-[10px] font-black uppercase tracking-[0.2em] rounded-2xl transition-all whitespace-nowrap",
+                    isAdminView === 'orders' ? "bg-natural-dark text-white shadow-xl" : "text-natural-text/40 hover:text-natural-text hover:bg-natural-bg"
                   )}
                 >
-                  Orders
+                  Deliveries
+                </button>
+                <button 
+                  onClick={() => setIsAdminView('campaigns')}
+                  className={cn(
+                    "flex-1 py-3 px-6 text-[10px] font-black uppercase tracking-[0.2em] rounded-2xl transition-all whitespace-nowrap",
+                    isAdminView === 'campaigns' ? "bg-natural-dark text-white shadow-xl" : "text-natural-text/40 hover:text-natural-text hover:bg-natural-bg"
+                  )}
+                >
+                  Marketing
                 </button>
                 <button 
                   onClick={() => setIsAdminView('creative')}
                   className={cn(
-                    "flex-1 py-3 text-xs font-bold uppercase tracking-widest rounded-xl transition-all",
-                    isAdminView === 'creative' ? "bg-natural-dark text-white shadow-lg" : "text-natural-text/40 hover:text-natural-text"
+                    "flex-1 py-3 px-6 text-[10px] font-black uppercase tracking-[0.2em] rounded-2xl transition-all whitespace-nowrap",
+                    isAdminView === 'creative' ? "bg-natural-dark text-white shadow-xl" : "text-natural-text/40 hover:text-natural-text hover:bg-natural-bg"
                   )}
                 >
-                  Creative
+                  Publish
+                </button>
+                <button 
+                  onClick={() => setIsAdminView('social')}
+                  className={cn(
+                    "flex-1 py-3 px-6 text-[10px] font-black uppercase tracking-[0.2em] rounded-2xl transition-all whitespace-nowrap",
+                    isAdminView === 'social' ? "bg-natural-dark text-white shadow-xl" : "text-natural-text/40 hover:text-natural-text hover:bg-natural-bg"
+                  )}
+                >
+                  Socials
                 </button>
                 <button 
                   onClick={() => setIsAdminView('kitchen')}
                   className={cn(
-                    "flex-1 py-3 text-xs font-bold uppercase tracking-widest rounded-xl transition-all",
-                    isAdminView === 'kitchen' ? "bg-natural-dark text-white shadow-lg" : "text-natural-text/40 hover:text-natural-text"
+                    "flex-1 py-3 px-6 text-[10px] font-black uppercase tracking-[0.2em] rounded-2xl transition-all whitespace-nowrap",
+                    isAdminView === 'kitchen' ? "bg-natural-dark text-white shadow-xl" : "text-natural-text/40 hover:text-natural-text hover:bg-natural-bg"
                   )}
                 >
-                  Kitchen
+                  Visuals
+                </button>
+                <button 
+                  onClick={() => setIsAdminView('items')}
+                  className={cn(
+                    "flex-1 py-3 px-6 text-[10px] font-black uppercase tracking-[0.2em] rounded-2xl transition-all whitespace-nowrap",
+                    isAdminView === 'items' ? "bg-natural-dark text-white shadow-xl" : "text-natural-text/40 hover:text-natural-text hover:bg-natural-bg"
+                  )}
+                >
+                  Catalogue
+                </button>
+                <button 
+                  onClick={() => setIsAdminView('customers')}
+                  className={cn(
+                    "flex-1 py-3 px-6 text-[10px] font-black uppercase tracking-[0.2em] rounded-2xl transition-all whitespace-nowrap",
+                    isAdminView === 'customers' ? "bg-natural-dark text-white shadow-xl" : "text-natural-text/40 hover:text-natural-text hover:bg-natural-bg"
+                  )}
+                >
+                  CRM
+                </button>
+                <button 
+                  onClick={() => setIsAdminView('hr')}
+                  className={cn(
+                    "flex-1 py-3 px-6 text-[10px] font-black uppercase tracking-[0.2em] rounded-2xl transition-all whitespace-nowrap",
+                    isAdminView === 'hr' ? "bg-natural-dark text-white shadow-xl" : "text-natural-text/40 hover:text-natural-text hover:bg-natural-bg"
+                  )}
+                >
+                  Team
                 </button>
               </div>
 
@@ -1011,6 +1521,14 @@ export default function App() {
                           </AreaChart>
                         </ResponsiveContainer>
                       </div>
+                    </div>
+
+                    {/* Map Dashboard */}
+                    <div className="bg-white p-8 rounded-[3rem] border border-natural-border shadow-sm space-y-6 md:col-span-2">
+                       <h4 className="font-bold text-sm uppercase tracking-widest text-natural-text/60">Live Driver Locations</h4>
+                       <div className="h-96 w-full relative">
+                         <MapComponent orders={allOrders} />
+                       </div>
                     </div>
 
                     {/* Popular Items */}
@@ -1216,19 +1734,6 @@ export default function App() {
                               <span className="text-xs font-bold text-natural-text">£{order.total.toFixed(2)}</span>
                             </div>
                           </div>
-                          {!order.driverName && order.status === 'preparing' && (
-                            <div className="flex gap-2">
-                              {AVAILABLE_DRIVERS.map(driver => (
-                                <button
-                                  key={driver.id}
-                                  onClick={() => handleAssignDriver(order.id, driver)}
-                                  className="px-3 py-1.5 bg-natural-accent/10 text-natural-accent rounded-xl text-[9px] font-black uppercase tracking-widest hover:bg-natural-accent hover:text-white transition-all shadow-sm"
-                                >
-                                  Assign {driver.name.split(' ')[0]}
-                                </button>
-                              ))}
-                            </div>
-                          )}
                           {order.driverName && (
                             <div className="flex items-center gap-2 bg-emerald-50 text-emerald-600 px-3 py-1.5 rounded-xl">
                               <Users size={14} />
@@ -1248,6 +1753,46 @@ export default function App() {
                               {item.quantity}x {item.name}
                             </span>
                           ))}
+                        </div>
+                        
+                        <div className="flex gap-2 mt-4 pt-4 border-t border-natural-border/50">
+                          {order.status === 'pending' && (
+                            <button 
+                              onClick={() => handleStatusUpdate(order.id, 'preparing')}
+                              className="flex-1 py-2.5 bg-amber-500 text-white rounded-2xl text-[9px] font-black uppercase tracking-[0.2em] hover:bg-amber-600 transition-all shadow-lg shadow-amber-500/20"
+                            >
+                              Start Preparing
+                            </button>
+                          )}
+                          {order.status === 'preparing' && (
+                            <button 
+                              onClick={() => handleStatusUpdate(order.id, 'ready')}
+                              className="flex-1 py-2.5 bg-blue-500 text-white rounded-2xl text-[9px] font-black uppercase tracking-[0.2em] hover:bg-blue-600 transition-all shadow-lg shadow-blue-500/20"
+                            >
+                              Ready for Collection
+                            </button>
+                          )}
+                          {order.status === 'ready' && (
+                            <button 
+                              onClick={() => handleStatusUpdate(order.id, 'delivered')}
+                              className="flex-1 py-2.5 bg-natural-accent text-white rounded-2xl text-[9px] font-black uppercase tracking-[0.2em] hover:bg-natural-accent/90 transition-all shadow-lg shadow-natural-accent/20"
+                            >
+                              Complete Order
+                            </button>
+                          )}
+                          {order.status === 'preparing' && !order.driverName && (
+                            <div className="flex-[2] flex gap-2">
+                               {AVAILABLE_DRIVERS.map(driver => (
+                                 <button
+                                   key={driver.id}
+                                   onClick={() => handleAssignDriver(order.id, driver)}
+                                   className="flex-1 py-2.5 bg-natural-accent/10 text-natural-accent rounded-2xl text-[9px] font-black uppercase tracking-widest hover:bg-natural-accent hover:text-white transition-all border border-natural-accent/20"
+                                 >
+                                   Assign {driver.name.split(' ')[0]}
+                                 </button>
+                               ))}
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1359,18 +1904,40 @@ export default function App() {
                                 B&W
                               </button>
                             </div>
+                            {selectedPrintTemplate === 'qr' && (
+                              <div className="flex items-center gap-2 bg-white/5 px-4 py-2 rounded-full border border-white/10">
+                                <Search size={14} className="text-white/40" />
+                                <input 
+                                  type="text"
+                                  placeholder="Filter items (e.g. Cheeseburger)..."
+                                  className="bg-transparent border-none outline-none text-[10px] font-bold text-white uppercase tracking-widest w-48 placeholder:text-white/20"
+                                  value={labelSearch}
+                                  onChange={(e) => setLabelSearch(e.target.value)}
+                                />
+                              </div>
+                            )}
                           </div>
-                          <button 
-                            onClick={() => window.print()}
-                            className="flex items-center gap-3 bg-natural-accent px-8 py-3 rounded-full text-white font-black uppercase tracking-widest text-xs shadow-2xl hover:scale-105 active:scale-95 transition-all"
-                          >
-                            <Printer size={20} /> Print Document
-                          </button>
+                          <div className="flex gap-4">
+                            <button 
+                              onClick={() => window.print()}
+                              className="flex items-center gap-3 bg-natural-accent/10 border border-natural-accent/20 px-8 py-3 rounded-full text-natural-accent font-black uppercase tracking-widest text-xs hover:bg-natural-accent hover:text-white transition-all no-print"
+                            >
+                              <Printer size={20} /> Print
+                            </button>
+                            <button 
+                              onClick={handleExportPDF}
+                              disabled={isExporting}
+                              className="flex items-center gap-3 bg-natural-dark px-8 py-3 rounded-full text-white font-black uppercase tracking-widest text-xs shadow-2xl hover:scale-105 active:scale-95 disabled:opacity-50 transition-all no-print"
+                            >
+                              <Download size={20} /> {isExporting ? 'Exporting...' : 'Export PDF'}
+                            </button>
+                          </div>
                         </div>
 
-                        <div className="flex-1 flex justify-center pb-20 no-scrollbar">
+                        <div className="flex-1 flex justify-center pb-20 no-scrollbar overflow-auto">
                           <div id="printable-area" className={cn(
-                            "w-[210mm] min-h-[297mm] shadow-[0_0_100px_rgba(0,0,0,0.5)] p-[20mm] rounded-sm box-border flex flex-col transition-all duration-500",
+                            "shadow-[0_0_100px_rgba(0,0,0,0.5)] p-[20mm] rounded-sm box-border flex flex-col transition-all duration-500",
+                            selectedPrintTemplate === 'menu' ? "w-[297mm] min-h-[420mm]" : "w-[210mm] min-h-[297mm]",
                             printDesignMode === 'branded' ? "bg-natural-bg text-natural-text" : "bg-white text-black"
                           )}>
                             {selectedPrintTemplate === 'menu' ? (
@@ -1392,15 +1959,15 @@ export default function App() {
                                   </div>
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-[15mm] flex-1">
-                                  {CATEGORIES.filter(c => c !== 'Deals').map(cat => (
+                                <div className="grid grid-cols-2 gap-[15mm] flex-1 text-left">
+                                  {CATEGORIES.filter(c => c !== 'Deals' && c !== 'Sushi').map(cat => (
                                     <div key={cat} className="space-y-6">
                                       <h2 className={cn(
                                         "text-[12px] font-black uppercase tracking-[0.3em] font-serif italic border-b pb-2",
                                         printDesignMode === 'branded' ? "border-natural-accent/30 text-natural-secondary" : "border-black/10 text-black"
                                       )}>{cat}</h2>
                                       <div className="space-y-4">
-                                        {MENU_ITEMS.filter(i => i.category === cat).map(item => (
+                                        {(menuItems.length > 0 ? menuItems : MENU_ITEMS).filter(i => i.category === cat).map(item => (
                                           <div key={item.id} className="flex justify-between items-baseline group">
                                             <div className="max-w-[80%]">
                                               <span className="font-black text-sm italic uppercase tracking-tight">{item.name}</span>
@@ -1419,6 +1986,27 @@ export default function App() {
                                       </div>
                                     </div>
                                   ))}
+                                  
+                                  {/* Special highlighted section for Sushi if it exists */}
+                                  {(menuItems.length > 0 ? menuItems : MENU_ITEMS).some(i => i.category === 'Sushi') && (
+                                    <div className="space-y-6 p-6 border-4 border-natural-accent/10 rounded-[2rem] bg-natural-accent/5">
+                                      <h2 className={cn(
+                                        "text-[12px] font-black uppercase tracking-[0.3em] font-serif italic border-b pb-2",
+                                        printDesignMode === 'branded' ? "border-natural-accent text-natural-accent" : "border-black text-black"
+                                      )}>SUSHI SELECTION</h2>
+                                      <div className="space-y-4">
+                                        {(menuItems.length > 0 ? menuItems : MENU_ITEMS).filter(i => i.category === 'Sushi').map(item => (
+                                          <div key={item.id} className="flex justify-between items-baseline group">
+                                            <div className="max-w-[80%]">
+                                              <span className="font-black text-sm italic uppercase tracking-tight">{item.name}</span>
+                                            </div>
+                                            <div className={cn("flex-1 border-b border-dotted mx-2", printDesignMode === 'branded' ? "border-natural-accent/20" : "border-black/20")} />
+                                            <span className="font-black italic text-sm tracking-tight text-natural-accent">£{item.price.toFixed(2)}</span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
                                 </div>
 
                                 <div className={cn(
@@ -1533,37 +2121,65 @@ export default function App() {
                             ) : (
                               <div className="flex-1 py-4">
                                 <div className="grid grid-cols-2 gap-8">
-                                  {MENU_ITEMS.map(item => (
+                                  {(menuItems.length > 0 ? menuItems : MENU_ITEMS)
+                                    .filter(item => 
+                                      labelSearch === '' || 
+                                      item.name.toLowerCase().includes(labelSearch.toLowerCase()) ||
+                                      item.category.toLowerCase().includes(labelSearch.toLowerCase())
+                                    )
+                                    .map(item => (
                                     <div key={item.id} className={cn(
-                                      "p-8 border-4 border-dashed rounded-[3rem] flex items-center gap-8 relative overflow-hidden",
-                                      printDesignMode === 'branded' ? "border-natural-accent/30 bg-white" : "border-black/20 bg-white"
+                                      "p-10 border-2 border-dashed rounded-[4rem] flex items-center gap-10 relative overflow-hidden transition-all",
+                                      printDesignMode === 'branded' ? "border-natural-accent/20 bg-white shadow-xl" : "border-black/10 bg-white"
                                     )}>
-                                      <div className="flex-1 space-y-4">
+                                      <div className="flex-1 space-y-6">
                                         <div>
-                                          <span className="text-[10px] font-black uppercase tracking-widest opacity-40 block mb-1">Authentic Product</span>
-                                          <h3 className="text-2xl font-black italic uppercase tracking-tighter leading-tight">{item.name}</h3>
+                                          <div className="flex items-center gap-2 mb-2">
+                                            <div className={cn("w-2 h-2 rounded-full", printDesignMode === 'branded' ? "bg-natural-accent" : "bg-black")} />
+                                            <span className="text-[10px] font-black uppercase tracking-[0.2em] opacity-40">Terra Group Group</span>
+                                          </div>
+                                          <h3 className="text-3xl font-black italic uppercase tracking-tighter leading-[0.9]">{item.name}</h3>
                                         </div>
-                                        <div className="flex items-center gap-3">
-                                          <span className="text-lg font-black italic font-serif text-natural-accent">£{item.price.toFixed(2)}</span>
-                                          <div className="h-1 w-8 bg-natural-accent rounded-full opacity-20" />
+                                        
+                                        <div className="space-y-2">
+                                          <div className="flex items-center gap-4">
+                                            <span className={cn(
+                                              "text-2xl font-black italic font-serif",
+                                              printDesignMode === 'branded' ? "text-natural-accent" : "text-black"
+                                            )}>£{item.price.toFixed(2)}</span>
+                                            <div className="flex-1 h-px bg-black/5" />
+                                          </div>
+                                          <p className="text-[10px] font-bold text-black/50 uppercase tracking-widest leading-snug line-clamp-2 italic font-serif">
+                                            {item.description}
+                                          </p>
                                         </div>
-                                        <p className="text-[9px] font-bold text-black/40 uppercase tracking-widest leading-relaxed">{item.description}</p>
+
+                                        <div className="flex gap-2">
+                                          {item.tags?.map(tag => (
+                                            <span key={tag} className="px-3 py-1 bg-black/5 rounded-full text-[8px] font-black uppercase tracking-widest opacity-40">
+                                              {tag}
+                                            </span>
+                                          ))}
+                                        </div>
                                       </div>
                                       
-                                      <div className="flex flex-col items-center gap-3">
-                                        <div className="p-3 bg-white border-2 border-black rounded-2xl shadow-xl shadow-black/5">
+                                      <div className="flex flex-col items-center gap-4 relative z-10">
+                                        <div className="p-4 bg-white border border-black/5 rounded-[2rem] shadow-2xl shadow-black/10">
                                           <QRCodeSVG 
-                                            value={`${window.location.origin}${window.location.pathname}?addItem=${item.id}`} 
-                                            size={80}
-                                            level="L"
+                                            value={`${window.location.origin}${window.location.pathname}?showItem=${item.id}`} 
+                                            size={100}
+                                            level="Q"
+                                            includeMargin={false}
                                           />
                                         </div>
-                                        <span className="text-[8px] font-black uppercase tracking-[0.3em] opacity-40">Scan to add</span>
+                                        <div className="flex flex-col items-center">
+                                          <span className="text-[9px] font-black uppercase tracking-[0.4em] opacity-30">Scan Profile</span>
+                                          <div className="h-0.5 w-12 bg-black/5 mt-2" />
+                                        </div>
                                       </div>
 
-                                      {/* Decorative Side Tag */}
-                                      <div className="absolute -left-12 top-1/2 -translate-y-1/2 rotate-90 text-[8px] font-black uppercase tracking-[0.5em] opacity-10 whitespace-nowrap">
-                                        FRESH DAILY • FRESH DAILY • FRESH DAILY
+                                      <div className="absolute -right-16 top-1/2 -translate-y-1/2 -rotate-90 text-[10px] font-black uppercase tracking-[1em] opacity-5 whitespace-nowrap select-none">
+                                        {item.category.toUpperCase()} • AUTHENTIC • {item.category.toUpperCase()}
                                       </div>
                                     </div>
                                   ))}
@@ -1585,6 +2201,464 @@ export default function App() {
                       </motion.div>
                     )}
                   </AnimatePresence>
+                </div>
+              ) : isAdminView === 'items' ? (
+                <div className="space-y-8">
+                  <div className="flex justify-between items-end">
+                    <div>
+                      <h3 className="text-2xl font-light tracking-tight">Menu <span className="font-medium">Intelligence</span></h3>
+                      <p className="text-xs text-natural-text/40 font-medium italic font-serif leading-relaxed">Configure technical specifications and allergen profiles for your catalog.</p>
+                    </div>
+                    <button 
+                      onClick={() => {
+                        setIsAdminView('creative');
+                        setSelectedPrintTemplate('menu');
+                      }}
+                      className="flex items-center gap-2 bg-natural-dark px-6 py-2.5 rounded-full text-white font-black uppercase tracking-widest text-[10px] shadow-xl hover:scale-105 active:scale-95 transition-all"
+                    >
+                      <Printer size={16} /> Print Full Menu
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {(menuItems.length > 0 ? menuItems : MENU_ITEMS).map(item => (
+                      <div key={item.id} className="bg-white p-6 rounded-[2.5rem] border border-natural-border flex items-center justify-between group hover:shadow-lg transition-all">
+                        <div className="flex items-center gap-4">
+                          <div className={cn("w-14 h-14 rounded-2xl flex items-center justify-center text-white text-xl font-black shadow-inner relative overflow-hidden", item.color)}>
+                            {item.imageUrl ? <img src={item.imageUrl} className="w-full h-full object-cover" /> : item.initial}
+                          </div>
+                          <div>
+                            <h4 className="font-bold text-natural-text leading-none mb-1 group-hover:text-natural-accent transition-colors">{item.name}</h4>
+                            <span className="text-[9px] font-black uppercase tracking-widest opacity-30">{item.category}</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button 
+                            onClick={() => handleAIImageGen(item)}
+                            disabled={generatingId === item.id}
+                            className={cn(
+                              "w-10 h-10 rounded-full flex items-center justify-center transition-all",
+                              generatingId === item.id 
+                                ? "bg-natural-accent text-white animate-spin" 
+                                : "bg-natural-bg text-natural-text/20 hover:text-natural-accent hover:bg-natural-accent/10"
+                            )}
+                            title="AI Generate Image"
+                          >
+                            <Sparkles size={18} className={generatingId === item.id ? "animate-pulse" : ""} />
+                          </button>
+                          <button 
+                            onClick={() => setEditingItem(item)}
+                            className="w-10 h-10 bg-natural-bg rounded-full flex items-center justify-center text-natural-text/20 hover:text-natural-accent hover:bg-natural-accent/10 transition-all font-black"
+                          >
+                            <Settings2 size={18} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Technical Profile Editor */}
+                  <AnimatePresence>
+                    {editingItem && (
+                      <motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 bg-natural-dark/95 backdrop-blur-md z-[100] flex items-center justify-center p-6"
+                      >
+                        <motion.form 
+                          onSubmit={handleUpdateMenuItem}
+                          initial={{ scale: 0.9, opacity: 0, y: 20 }}
+                          animate={{ scale: 1, opacity: 1, y: 0 }}
+                          exit={{ scale: 0.9, opacity: 0, y: 20 }}
+                          className="bg-natural-card w-full max-w-2xl rounded-[4rem] overflow-hidden border border-natural-border shadow-2xl flex"
+                        >
+                          <div className={cn("w-52 hidden md:flex flex-col items-center justify-center text-white p-8", editingItem.color)}>
+                            <div className="text-8xl font-black italic opacity-20 select-none">{editingItem.initial}</div>
+                            <span className="text-[10px] font-black uppercase tracking-[0.5em] rotate-90 mt-16 opacity-50 whitespace-nowrap">Technical Specs</span>
+                          </div>
+                          
+                          <div className="flex-1 p-12">
+                            <div className="flex justify-between items-start mb-8">
+                              <div>
+                                <div className="text-[10px] font-black uppercase tracking-[0.3em] text-natural-accent mb-1 italic font-serif">Editing Specifications</div>
+                                <h4 className="text-3xl font-black italic tracking-tighter uppercase leading-none">{editingItem.name}</h4>
+                              </div>
+                              <button type="button" onClick={() => setEditingItem(null)} className="w-10 h-10 bg-natural-bg rounded-full flex items-center justify-center text-natural-text/40 hover:text-natural-text transition-colors">
+                                <X size={20}/>
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-8 mb-10">
+                              <div className="space-y-6">
+                                <h5 className="text-[10px] font-black uppercase tracking-[0.2em] text-natural-text/40 border-b border-natural-border pb-2">Nutritional Values</h5>
+                                <div className="space-y-4">
+                                  <div className="relative">
+                                    <label className="absolute -top-2 left-3 bg-natural-card px-2 text-[8px] font-black uppercase text-natural-text/30">Calories</label>
+                                    <input 
+                                      type="number" 
+                                      className="w-full bg-natural-bg border border-natural-border p-3 rounded-xl text-sm font-bold pt-4"
+                                      value={editingItem.nutrition?.calories || ''}
+                                      onChange={(e) => setEditingItem({ ...editingItem, nutrition: { ...editingItem.nutrition, calories: parseInt(e.target.value) } })}
+                                    />
+                                  </div>
+                                  <div className="relative">
+                                    <label className="absolute -top-2 left-3 bg-natural-card px-2 text-[8px] font-black uppercase text-natural-text/30">Protein</label>
+                                    <input 
+                                      type="text" 
+                                      className="w-full bg-natural-bg border border-natural-border p-3 rounded-xl text-sm font-bold pt-4"
+                                      value={editingItem.nutrition?.protein || ''}
+                                      onChange={(e) => setEditingItem({ ...editingItem, nutrition: { ...editingItem.nutrition, protein: e.target.value } })}
+                                    />
+                                  </div>
+                                  <div className="flex gap-4">
+                                    <div className="relative flex-1">
+                                      <label className="absolute -top-2 left-3 bg-natural-card px-2 text-[8px] font-black uppercase text-natural-text/30">Fat</label>
+                                      <input 
+                                        type="text" 
+                                        className="w-full bg-natural-bg border border-natural-border p-3 rounded-xl text-sm font-bold pt-4"
+                                        value={editingItem.nutrition?.fat || ''}
+                                        onChange={(e) => setEditingItem({ ...editingItem, nutrition: { ...editingItem.nutrition, fat: e.target.value } })}
+                                      />
+                                    </div>
+                                    <div className="relative flex-1">
+                                      <label className="absolute -top-2 left-3 bg-natural-card px-2 text-[8px] font-black uppercase text-natural-text/30">Carbs</label>
+                                      <input 
+                                        type="text" 
+                                        className="w-full bg-natural-bg border border-natural-border p-3 rounded-xl text-sm font-bold pt-4"
+                                        value={editingItem.nutrition?.carbs || ''}
+                                        onChange={(e) => setEditingItem({ ...editingItem, nutrition: { ...editingItem.nutrition, carbs: e.target.value } })}
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="space-y-6">
+                                <h5 className="text-[10px] font-black uppercase tracking-[0.2em] text-rose-500/60 border-b border-natural-border pb-2">Allergen Profile</h5>
+                                <div className="space-y-4">
+                                  <p className="text-[9px] font-medium text-natural-text/40 italic">List allergens separated by commas</p>
+                                  <textarea 
+                                    className="w-full h-32 bg-natural-bg border border-natural-border p-4 rounded-2xl text-xs font-bold focus:ring-2 focus:ring-rose-500/10 outline-none"
+                                    placeholder="Gluten, Dairy, Peanuts..."
+                                    value={editingItem.allergens?.join(', ') || ''}
+                                    onChange={(e) => setEditingItem({ ...editingItem, allergens: e.target.value.split(',').map(s => s.trim()).filter(s => s !== '') })}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+
+                            <button 
+                              type="submit"
+                              className="w-full bg-natural-dark text-white py-4 rounded-2xl font-black uppercase tracking-widest text-xs shadow-2xl hover:bg-natural-accent transition-all"
+                            >
+                              Commit Updates
+                            </button>
+                          </div>
+                        </motion.form>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              ) : isAdminView === 'customers' ? (
+                <div className="space-y-8 pb-12">
+                  <div className="flex justify-between items-end">
+                    <div>
+                      <h3 className="text-2xl font-light tracking-tight">Customer <span className="font-medium">Intelligence</span></h3>
+                      <p className="text-xs text-natural-text/40 font-medium italic font-serif leading-relaxed">Global CRM database and guest loyalty synchronization.</p>
+                    </div>
+                  </div>
+
+                  <div className="bg-white rounded-[3rem] border border-natural-border overflow-hidden shadow-sm">
+                    <table className="w-full text-left">
+                      <thead>
+                        <tr className="bg-natural-bg/50 border-b border-natural-border uppercase text-[10px] font-black tracking-widest text-natural-text/40">
+                          <th className="px-8 py-4">Customer</th>
+                          <th className="px-8 py-4">Status</th>
+                          <th className="px-8 py-4">Total Spent</th>
+                          <th className="px-8 py-4">Orders</th>
+                          <th className="px-8 py-4 text-right">Last Visit</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-natural-border/30">
+                        {customers.map(cust => (
+                          <tr key={cust.id} className="hover:bg-natural-bg/30 transition-colors">
+                            <td className="px-8 py-6">
+                              <div className="flex items-center gap-4">
+                                <div className="w-10 h-10 rounded-xl bg-natural-accent/10 flex items-center justify-center text-natural-accent font-bold">
+                                  {cust.name[0]}
+                                </div>
+                                <div>
+                                  <div className="font-bold text-sm tracking-tight">{cust.name}</div>
+                                  <div className="text-[10px] text-natural-text/40 font-medium italic font-serif">{cust.email}</div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-8 py-6">
+                              <span className="text-[8px] font-black uppercase tracking-widest px-3 py-1 rounded-full bg-emerald-50 text-emerald-600">Active</span>
+                            </td>
+                            <td className="px-8 py-6">
+                              <span className="text-xs font-black italic font-serif text-natural-accent">£{(cust.totalSpent || 0).toFixed(2)}</span>
+                            </td>
+                            <td className="px-8 py-6">
+                              <span className="text-xs font-bold text-natural-text/60">{cust.orderCount || 0}</span>
+                            </td>
+                            <td className="px-8 py-6 text-right">
+                              <div className="text-[10px] font-bold text-natural-text/40 tracking-widest uppercase">
+                                {cust.joinedAt ? new Date(cust.joinedAt.seconds * 1000).toLocaleDateString() : 'N/A'}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                        {customers.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="px-8 py-12 text-center">
+                              <div className="flex flex-col items-center py-12 opacity-20">
+                                <Users size={40} className="mb-4" />
+                                <p className="text-sm font-medium italic font-serif">No synchronized guest data found</p>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : isAdminView === 'social' ? (
+                <div className="space-y-8 pb-12">
+                  <div className="flex justify-between items-end">
+                    <div>
+                      <h3 className="text-2xl font-light tracking-tight">Social <span className="font-medium">Intelligence</span></h3>
+                      <p className="text-xs text-natural-text/40 font-medium italic font-serif leading-relaxed">AI-powered marketing automation for viral engagement.</p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    {/* Left: AI Generator */}
+                    <div className="lg:col-span-1 space-y-6">
+                      <div className="bg-white p-8 rounded-[3rem] border border-natural-border shadow-sm space-y-6">
+                        <div className="flex items-center gap-3 mb-2">
+                           <div className="w-10 h-10 bg-natural-accent/10 rounded-xl flex items-center justify-center text-natural-accent">
+                             <Sparkles size={20} />
+                           </div>
+                           <h4 className="font-black italic uppercase tracking-tighter text-xl">AI Post Generator</h4>
+                        </div>
+                        
+                        <div className="space-y-4">
+                          <div className="relative">
+                            <textarea 
+                              className="w-full h-32 bg-natural-bg border border-natural-border p-4 rounded-2xl text-xs font-bold focus:ring-2 focus:ring-natural-accent/10 outline-none placeholder:text-natural-text/20"
+                              placeholder="What's happening? (e.g., New Sushi Rolls, Weekend Deal, Rainy Day Special...)"
+                              value={socialTopic}
+                              onChange={(e) => setSocialTopic(e.target.value)}
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-3">
+                            {(['Facebook', 'Instagram', 'TikTok', 'LinkedIn'] as Platform[]).map(platform => (
+                              <button
+                                key={platform}
+                                onClick={() => handleGenerateSocialPost(platform)}
+                                disabled={isGeneratingSocial || !socialTopic}
+                                className={cn(
+                                  "py-3 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all border flex items-center justify-center gap-2",
+                                  isGeneratingSocial ? "opacity-50" : "hover:border-natural-accent hover:text-natural-accent",
+                                  "bg-white text-natural-text/40 border-natural-border"
+                                )}
+                              >
+                                {platform === 'Facebook' && <Facebook size={12} />}
+                                {platform === 'Instagram' && <Instagram size={12} />}
+                                {platform === 'TikTok' && <Music size={12} />}
+                                {platform === 'LinkedIn' && <Linkedin size={12} />}
+                                {platform}
+                              </button>
+                            ))}
+                          </div>
+                          
+                          {isGeneratingSocial && (
+                             <div className="flex items-center justify-center gap-3 py-4 text-natural-accent animate-pulse">
+                               <RefreshCw size={16} className="animate-spin" />
+                               <span className="text-[10px] font-black uppercase tracking-widest">Architecting Content...</span>
+                             </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="bg-[#1d6b46] p-8 rounded-[3rem] text-white space-y-4 relative overflow-hidden">
+                        <div className="absolute -right-8 -top-8 w-32 h-32 bg-white/10 rounded-full blur-3xl" />
+                        <h5 className="font-bold text-sm tracking-tight relative z-10">Pro Tip</h5>
+                        <p className="text-[11px] opacity-80 leading-relaxed italic font-serif relative z-10">
+                          "Terra Eats" brand voice is sophisticated yet approachable. Use the AI to suggest pairing options for high-AOV customer segments.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Right: Feed / Schedule */}
+                    <div className="lg:col-span-2 space-y-6">
+                       <h4 className="text-[10px] uppercase font-black tracking-[0.3em] text-natural-text/30 px-2 italic font-serif">Scheduled Content Pipeline</h4>
+                       
+                       <div className="grid grid-cols-1 gap-6">
+                         {socialPosts.map(post => (
+                           <motion.div 
+                            layout
+                            key={post.id} 
+                            className="bg-white rounded-[2.5rem] border border-natural-border shadow-sm overflow-hidden group hover:shadow-xl transition-all"
+                           >
+                             <div className="flex flex-col md:flex-row">
+                               {post.imageUrl && (
+                                 <div className="md:w-48 h-48 md:h-auto overflow-hidden relative border-r border-natural-border">
+                                   <img src={post.imageUrl} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" alt="Post thumbnail" referrerPolicy="no-referrer" />
+                                   <div className="absolute top-4 left-4 bg-white/90 backdrop-blur-md px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest text-natural-dark shadow-sm">
+                                      {post.platform}
+                                   </div>
+                                 </div>
+                               )}
+                               <div className="flex-1 p-8 space-y-4">
+                                 <div className="flex justify-between items-start">
+                                   <div className="flex items-center gap-3">
+                                      <span className={cn(
+                                        "text-[8px] font-black uppercase tracking-widest px-3 py-1 rounded-full",
+                                        post.status === 'scheduled' ? "bg-emerald-50 text-emerald-600" : "bg-natural-bg text-natural-text/40"
+                                      )}>{post.status}</span>
+                                      <div className="text-[9px] font-bold text-natural-text/30 tracking-widest uppercase">
+                                        {new Date(post.scheduledAt?.seconds * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                                      </div>
+                                   </div>
+                                   <button 
+                                    onClick={() => deleteSocialPost(post.id)}
+                                    className="w-8 h-8 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all hover:bg-rose-500 hover:text-white"
+                                   >
+                                     <X size={14} />
+                                   </button>
+                                 </div>
+                                 
+                                 <p className="text-xs font-medium leading-relaxed italic font-serif line-clamp-3">
+                                   {post.content}
+                                 </p>
+                                 
+                                 <div className="pt-4 flex gap-3">
+                                   {post.status === 'draft' && (
+                                     <button 
+                                      onClick={() => updateSocialPost(post.id, { status: 'scheduled' })}
+                                      className="px-6 py-2 bg-natural-dark text-white rounded-full text-[9px] font-black uppercase tracking-widest hover:bg-natural-accent transition-all"
+                                     >
+                                       Approve & Schedule
+                                     </button>
+                                   )}
+                                   <button className="px-6 py-2 border border-natural-border text-natural-text/40 rounded-full text-[9px] font-black uppercase tracking-widest hover:border-natural-accent hover:text-natural-accent transition-all">
+                                     Preview Post
+                                   </button>
+                                 </div>
+                               </div>
+                             </div>
+                           </motion.div>
+                         ))}
+                         {socialPosts.length === 0 && !isGeneratingSocial && (
+                           <div className="bg-natural-bg/30 border-2 border-dashed border-natural-border p-20 rounded-[3rem] text-center">
+                             <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center text-natural-text/20 mx-auto mb-6">
+                               <History size={32} />
+                             </div>
+                             <p className="text-sm font-medium italic font-serif text-natural-text/40">No campaigns in the pipeline. Generate your first post above.</p>
+                           </div>
+                         )}
+                       </div>
+                    </div>
+                  </div>
+                </div>
+              ) : isAdminView === 'hr' ? (
+                <div className="space-y-8 pb-12">
+                  <div className="flex justify-between items-end">
+                    <div>
+                      <h3 className="text-2xl font-light tracking-tight">Staff <span className="font-medium">Force</span></h3>
+                      <p className="text-xs text-natural-text/40 font-medium italic font-serif leading-relaxed">Global payroll management and workforce synchronization.</p>
+                    </div>
+                    <button 
+                      onClick={() => addEmployee({ name: 'New Staff', email: 'staff@greatfood.com', role: 'Server', hourlyRate: 12.50, status: 'active' })}
+                      className="bg-natural-accent text-white px-6 py-2.5 rounded-full text-[10px] font-black uppercase tracking-widest shadow-lg shadow-natural-accent/20"
+                    >
+                      Add Employee
+                    </button>
+                  </div>
+
+                  {/* Payroll Summary */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {[
+                      { label: 'Active Staff', value: employees.length.toString(), icon: Users, color: 'bg-blue-50 text-blue-600' },
+                      { label: 'Est. Payroll', value: `£${employees.reduce((acc, e) => acc + (e.hourlyRate * 40), 0).toLocaleString()}`, icon: Wallet, color: 'bg-emerald-50 text-emerald-600' },
+                      { label: 'Hours (MTD)', value: '1,240', icon: History, color: 'bg-amber-50 text-amber-600' },
+                    ].map(stat => (
+                      <div key={stat.label} className="bg-white p-6 rounded-[2.5rem] border border-natural-border shadow-sm flex items-center gap-5">
+                        <div className={cn("w-12 h-12 rounded-2xl flex items-center justify-center", stat.color)}>
+                          <stat.icon size={24} />
+                        </div>
+                        <div>
+                          <div className="text-xl font-black text-natural-text">{stat.value}</div>
+                          <div className="text-[10px] uppercase font-bold text-natural-text/30 tracking-widest">{stat.label}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="bg-white rounded-[3rem] border border-natural-border overflow-hidden shadow-sm">
+                    <table className="w-full text-left">
+                      <thead>
+                        <tr className="bg-natural-bg/50 border-b border-natural-border uppercase text-[10px] font-black tracking-widest text-natural-text/40">
+                          <th className="px-8 py-4">Employee</th>
+                          <th className="px-8 py-4">Role</th>
+                          <th className="px-8 py-4">Rate</th>
+                          <th className="px-8 py-4">Status</th>
+                          <th className="px-8 py-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-natural-border/30">
+                        {employees.map(emp => (
+                          <tr key={emp.id} className="hover:bg-natural-bg/30 transition-colors">
+                            <td className="px-8 py-6">
+                              <div className="flex items-center gap-4">
+                                <div className="w-10 h-10 rounded-full bg-natural-accent/10 flex items-center justify-center text-natural-accent font-bold">
+                                  {emp.name[0]}
+                                </div>
+                                <div>
+                                  <div className="font-bold text-sm tracking-tight">{emp.name}</div>
+                                  <div className="text-[10px] text-natural-text/40 font-medium italic font-serif">{emp.email}</div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-8 py-6">
+                              <span className="text-xs font-bold text-natural-text/60">{emp.role}</span>
+                            </td>
+                            <td className="px-8 py-6">
+                              <span className="text-xs font-black italic font-serif text-natural-accent">£{emp.hourlyRate.toFixed(2)}/hr</span>
+                            </td>
+                            <td className="px-8 py-6">
+                              <span className={cn(
+                                "text-[8px] font-black uppercase tracking-widest px-3 py-1 rounded-full",
+                                emp.status === 'active' ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-500"
+                              )}>
+                                {emp.status}
+                              </span>
+                            </td>
+                            <td className="px-8 py-6 text-right space-x-4">
+                              <button className="text-[10px] font-black uppercase tracking-widest text-natural-accent">Payroll</button>
+                              <button 
+                                onClick={() => updateEmployeeStatus(emp.id, emp.status === 'active' ? 'on_leave' : 'active')}
+                                className="text-[10px] font-black uppercase tracking-widest text-natural-text/20"
+                              >
+                                {emp.status === 'active' ? 'Suspend' : 'Activate'}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                        {employees.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="px-8 py-12 text-center text-natural-text/20 italic font-serif">
+                              No staff members assigned to the database.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-6">
@@ -1712,10 +2786,16 @@ export default function App() {
           { id: 'orders', icon: Clock, label: 'Track' },
           { id: 'loyalty', icon: Award, label: 'Collector' },
           ...(isAdmin ? [{ id: 'admin', icon: LayoutDashboard, label: 'Meta' }] : []),
+          ...(currentEmployee ? [{ id: 'staff', icon: Briefcase, label: 'Staff' }] : []),
         ].map(nav => (
-          <button
+          <motion.button
             key={nav.id}
             onClick={() => setCurrentView(nav.id as View)}
+            animate={nav.id === 'cart' && lastAddedItemId ? {
+              scale: [1, 1.2, 1],
+              y: [0, -8, 0]
+            } : {}}
+            transition={{ duration: 0.4, ease: "backOut" }}
             className={cn(
               "flex flex-col items-center gap-1.5 p-2 transition-all relative",
               currentView === nav.id ? "text-natural-dark scale-110" : "text-natural-text/20 hover:text-natural-text/40"
@@ -1736,7 +2816,7 @@ export default function App() {
                 className="absolute -bottom-1 w-6 h-1 bg-natural-accent rounded-full shadow-sm shadow-natural-accent/50"
               />
             )}
-          </button>
+          </motion.button>
         ))}
       </nav>
       {/* Order Details Modal (Admin) */}
@@ -2024,6 +3104,102 @@ export default function App() {
                   </button>
                 </div>
               </div>
+            </motion.div>
+          </motion.div>
+        )}
+
+        {showPaymentModal && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-natural-dark/95 backdrop-blur-md z-[110] flex items-center justify-center p-6"
+          >
+            <motion.div 
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="bg-natural-card w-full max-w-sm rounded-[3rem] overflow-hidden border border-natural-border shadow-2xl p-8"
+            >
+              <div className="flex justify-between items-center mb-8">
+                <div>
+                  <div className="text-[10px] font-black uppercase tracking-[0.3em] text-natural-accent mb-1 italic font-serif">Secure Gateway</div>
+                  <h4 className="text-2xl font-black italic tracking-tighter uppercase">Payment</h4>
+                </div>
+                <div className="w-10 h-10 bg-natural-bg rounded-full flex items-center justify-center text-natural-accent">
+                  <CreditCard size={20} />
+                </div>
+              </div>
+
+              <form onSubmit={handleConfirmPayment} className="space-y-6">
+                <div className="bg-natural-dark p-6 rounded-2xl text-white mb-8 shadow-inner border border-white/5 relative overflow-hidden group">
+                  <div className="absolute top-0 right-0 w-32 h-32 bg-natural-accent opacity-10 rounded-full -m-16 blur-2xl group-hover:scale-150 transition-transform duration-700" />
+                  <div className="relative z-10">
+                    <div className="text-[9px] font-black uppercase tracking-[0.3em] opacity-40 mb-1">Settlement Amount</div>
+                    <div className="text-3xl font-black italic tracking-tighter">£{cartTotal.toFixed(2)}</div>
+                    <div className="mt-4 flex justify-between items-end">
+                      <div className="text-[10px] font-medium opacity-40">Auth Token: GFD-{Math.random().toString(36).substr(2, 5).toUpperCase()}</div>
+                      <Globe size={16} className="opacity-20 translate-y-1" />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="relative">
+                    <label className="absolute -top-2 left-3 bg-natural-card px-2 text-[8px] font-black uppercase text-natural-text/30">Card Number</label>
+                    <div className="flex items-center bg-natural-bg border border-natural-border rounded-xl px-4 py-3">
+                      <CreditCard size={16} className="text-natural-text/20 mr-3" />
+                      <input 
+                        className="bg-transparent border-none p-0 text-sm font-bold w-full focus:ring-0 placeholder-natural-text/10"
+                        placeholder="0000 0000 0000 0000"
+                        required
+                      />
+                    </div>
+                  </div>
+                  
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="relative">
+                      <label className="absolute -top-2 left-3 bg-natural-card px-2 text-[8px] font-black uppercase text-natural-text/30">Expiry</label>
+                      <input 
+                        className="w-full bg-natural-bg border border-natural-border p-3 rounded-xl text-sm font-bold"
+                        placeholder="MM/YY"
+                        required
+                      />
+                    </div>
+                    <div className="relative">
+                      <label className="absolute -top-2 left-3 bg-natural-card px-2 text-[8px] font-black uppercase text-natural-text/30">CVC</label>
+                      <input 
+                        className="w-full bg-natural-bg border border-natural-border p-3 rounded-xl text-sm font-bold"
+                        placeholder="•••"
+                        required
+                        type="password"
+                        maxLength={3}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex gap-4 pt-4">
+                  <button 
+                    type="button"
+                    onClick={() => setShowPaymentModal(false)}
+                    className="flex-1 py-4 bg-natural-bg text-natural-text rounded-2xl font-black uppercase tracking-widest text-[10px] transition-all hover:bg-natural-border/30"
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    disabled={isProcessingPayment}
+                    className="flex-1 py-4 bg-natural-dark text-white rounded-2xl font-black uppercase tracking-widest text-[10px] transition-all hover:bg-natural-hover shadow-lg shadow-black/10 flex items-center justify-center gap-2"
+                  >
+                    {isProcessingPayment ? (
+                      <>
+                        <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        Verifying...
+                      </>
+                    ) : 'Pay Now'}
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </motion.div>
         )}

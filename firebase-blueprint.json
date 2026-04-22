@@ -75,6 +75,63 @@
         "active": { "type": "boolean" }
       },
       "required": ["title", "body", "startDate", "endDate", "active"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Staff member profile",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["Chef", "Server", "Manager", "Driver"] },
+        "hourlyRate": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "on_leave", "terminated"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "role", "hourlyRate", "status"]
+    },
+    "TimeEntry": {
+      "title": "Time Entry",
+      "description": "Employee clock in/out log",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string" },
+        "type": { "type": "string", "enum": ["clock_in", "clock_out"] },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "note": { "type": "string" }
+      },
+      "required": ["employeeId", "type", "timestamp"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer profile and history",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "totalSpent": { "type": "number" },
+        "orderCount": { "type": "number" }
+      },
+      "required": ["id", "email", "name"]
+    },
+    "SocialPost": {
+      "title": "Social Post",
+      "description": "A scheduled or posted social media content",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "platform": { "type": "string", "enum": ["Facebook", "Instagram", "TikTok", "LinkedIn"] },
+        "content": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "scheduledAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["draft", "scheduled", "posted"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["platform", "content", "scheduledAt", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -93,6 +150,22 @@
     "campaigns": {
       "schema": "Campaign",
       "description": "Promotion campaigns"
+    },
+    "employees": {
+      "schema": "Employee",
+      "description": "Staff database"
+    },
+    "time_entries": {
+      "schema": "TimeEntry",
+      "description": "Employee attendance logs"
+    },
+    "customers": {
+      "schema": "Customer",
+      "description": "CRM database"
+    },
+    "social_posts": {
+      "schema": "SocialPost",
+      "description": "Social media content and schedule"
     }
   }
 }
